@@ -1,0 +1,17 @@
+# Local build artifacts and upstream checkouts
+/upstream/
+/out/
+/dist/
+/target/
+*.tar.gz
+*.sha256
+SHA256SUMS
+RELEASE_NOTES.md
+metadata*.json
+build-env.json
+
+# Temporary and editor files
+*.tmp
+*.swp
+*~
+.DS_Store

@@ -1,0 +1,37 @@
+diff --git a/knot2/crates/knot-runtime/src/dns.rs b/knot2/crates/knot-runtime/src/dns.rs
+index 0000000..0000000 100644
+--- a/knot2/crates/knot-runtime/src/dns.rs
++++ b/knot2/crates/knot-runtime/src/dns.rs
+@@ -36,8 +36,7 @@
+         Box::pin(async move {
+             let resolver = cell
+                 .get_or_try_init(|| async {
+-                    hickory_resolver::TokioAsyncResolver::tokio_from_system_conf()
+-                        .map_err(|error| NetworkError::Build(error.to_string()))
++                    system_resolver()
+                 })
+                 .await?;
+             match resolver.txt_lookup(name).await {
+@@ -52,6 +51,22 @@
+         })
+     }
+ }
++
++fn system_resolver() -> Result<hickory_resolver::TokioAsyncResolver, NetworkError> {
++    #[cfg(target_os = "android")]
++    if let Some(prefix) = std::env::var_os("PREFIX")
++        && !prefix.is_empty()
++    {
++        let path = std::path::PathBuf::from(prefix).join("etc/resolv.conf");
++        if let Ok(data) = std::fs::read(&path) {
++            let (config, opts) = hickory_resolver::system_conf::parse_resolv_conf(&data)
++                .map_err(|error| NetworkError::Build(error.to_string()))?;
++            return Ok(hickory_resolver::TokioAsyncResolver::tokio(config, opts));
++        }
++    }
++    hickory_resolver::TokioAsyncResolver::tokio_from_system_conf()
++        .map_err(|error| NetworkError::Build(error.to_string()))
++}
+ 
+ fn render_txt(record: &hickory_resolver::proto::rr::rdata::TXT) -> String {
+     let bytes: Vec<u8> = record

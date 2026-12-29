@@ -1,0 +1,197 @@
+diff --git a/knot2/crates/knot-runtime/src/lib.rs b/knot2/crates/knot-runtime/src/lib.rs
+index 0000000..0000000 100644
+--- a/knot2/crates/knot-runtime/src/lib.rs
++++ b/knot2/crates/knot-runtime/src/lib.rs
+@@ -9,7 +9,7 @@
+ pub use entropy::{Entropy, EntropyRng, OsEntropy, SeededEntropy};
+ pub use http::{
+     ByteStream, FakeHttp, HttpFuture, HttpLimits, HttpRequest, HttpResponse, HttpTransport,
+-    NetworkError, ReqwestHttp, StreamFuture, StreamedResponse,
++    NetworkError, ReqwestHttp, StreamFuture, StreamedResponse, reqwest_client_builder,
+ };
+ pub use netguard::{GuardedResolver, is_blocked_ip};
+ pub use signer::{
+diff --git a/knot2/crates/knot-runtime/src/http.rs b/knot2/crates/knot-runtime/src/http.rs
+index 0000000..0000000 100644
+--- a/knot2/crates/knot-runtime/src/http.rs
++++ b/knot2/crates/knot-runtime/src/http.rs
+@@ -118,16 +118,99 @@
+     block_private_addresses: bool,
+ }
+ 
++/// Returns a `reqwest::ClientBuilder` configured with explicit CA roots on Android.
++///
++/// `reqwest` 0.13 defaults to `rustls-platform-verifier`, which panics on Android
++/// outside an initialized JVM/JNI app context. Loading Termux or Android system
++/// PEM roots via `tls_certs_only` preserves full `rustls` WebPKI certificate and
++/// hostname verification without disabling TLS checks or requiring JNI.
++pub fn reqwest_client_builder() -> Result<reqwest::ClientBuilder, NetworkError> {
++    #[cfg(target_os = "android")]
++    {
++        let roots = load_android_root_certs()?;
++        Ok(reqwest::Client::builder().tls_certs_only(roots))
++    }
++    #[cfg(not(target_os = "android"))]
++    {
++        Ok(reqwest::Client::builder())
++    }
++}
++
++#[cfg(target_os = "android")]
++fn load_pem_certs_from_file(
++    path: &std::path::Path,
++) -> Result<Vec<reqwest::Certificate>, NetworkError> {
++    let pem = std::fs::read(path)
++        .map_err(|error| NetworkError::Build(format!("read CA file {}: {error}", path.display())))?;
++    reqwest::Certificate::from_pem_bundle(&pem)
++        .map_err(|error| NetworkError::Build(format!("parse CA file {}: {error}", path.display())))
++}
++
++#[cfg(target_os = "android")]
++fn load_pem_certs_from_dir(
++    dir: &std::path::Path,
++) -> Result<Vec<reqwest::Certificate>, NetworkError> {
++    let mut certs = Vec::new();
++    let entries = match std::fs::read_dir(dir) {
++        Ok(entries) => entries,
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(certs),
++        Err(error) => {
++            return Err(NetworkError::Build(format!(
++                "read CA directory {}: {error}",
++                dir.display()
++            )));
++        }
++    };
++    for entry in entries {
++        let entry = entry.map_err(|error| {
++            NetworkError::Build(format!("iterate CA directory {}: {error}", dir.display()))
++        })?;
++        let path = entry.path();
++        if std::fs::metadata(&path).is_ok_and(|meta| meta.is_file()) {
++            certs.extend(load_pem_certs_from_file(&path)?);
++        }
++    }
++    Ok(certs)
++}
++
++#[cfg(target_os = "android")]
++fn load_android_root_certs() -> Result<Vec<reqwest::Certificate>, NetworkError> {
++    let mut roots = match std::env::var_os("SSL_CERT_FILE") {
++        Some(path) if !path.is_empty() => load_pem_certs_from_file(std::path::Path::new(&path))?,
++        _ => {
++            let apex =
++                load_pem_certs_from_dir(std::path::Path::new("/apex/com.android.conscrypt/cacerts"))?;
++            if !apex.is_empty() {
++                apex
++            } else {
++                load_pem_certs_from_dir(std::path::Path::new("/system/etc/security/cacerts"))?
++            }
++        }
++    };
++    if let Some(path) = std::env::var_os("KNOT_EXTRA_CA_FILE")
++        && !path.is_empty()
++    {
++        roots.extend(load_pem_certs_from_file(std::path::Path::new(&path))?);
++    }
++    if roots.is_empty() {
++        return Err(NetworkError::Build(
++            "no CA root certificates found; set SSL_CERT_FILE to a valid PEM bundle".to_string(),
++        ));
++    }
++    Ok(roots)
++}
++
+ impl ReqwestHttp {
+     pub fn new(limits: HttpLimits) -> Result<Self, NetworkError> {
+-        let mut builder = reqwest::Client::builder()
++        let mut builder = reqwest_client_builder()?
+             .connect_timeout(limits.connect_timeout)
+             .read_timeout(limits.read_timeout)
+             .timeout(limits.request_timeout)
+             .redirect(reqwest::redirect::Policy::none());
+         if limits.block_private_addresses {
+             builder = builder.no_proxy().dns_resolver(Arc::new(GuardedResolver));
+         }
++        #[cfg(not(target_os = "android"))]
+         if let Some(path) = std::env::var_os("KNOT_EXTRA_CA_FILE") {
+             let pem =
+                 std::fs::read(&path).map_err(|error| NetworkError::Build(error.to_string()))?;
+diff --git a/knot2/crates/knot-server/src/main.rs b/knot2/crates/knot-server/src/main.rs
+index 0000000..0000000 100644
+--- a/knot2/crates/knot-server/src/main.rs
++++ b/knot2/crates/knot-server/src/main.rs
+@@ -1186,7 +1186,17 @@
+ ) {
+     let url = format!("{}/xrpc/com.atproto.sync.requestCrawl", crawler.as_str());
+     let body = serde_json::json!({ "hostname": hostname.as_str() });
+-    let client = reqwest::Client::new();
++    let client = match knot_runtime::reqwest_client_builder().and_then(|builder| {
++        builder
++            .build()
++            .map_err(|error| knot_runtime::NetworkError::Build(error.to_string()))
++    }) {
++        Ok(client) => client,
++        Err(error) => {
++            tracing::error!(crawler = %url, %error, "failed to build requestCrawl HTTP client");
++            return;
++        }
++    };
+     loop {
+         let response = tokio::select! {
+             () = shutdown.cancelled() => return,
+diff --git a/knot2/crates/knot-server/src/admin.rs b/knot2/crates/knot-server/src/admin.rs
+index 0000000..0000000 100644
+--- a/knot2/crates/knot-server/src/admin.rs
++++ b/knot2/crates/knot-server/src/admin.rs
+@@ -110,7 +110,11 @@
+         "the environment variable {name} is unset or empty"
+     );
+     let url = format!("https://{}{route}", config.knot_hostname().as_str());
+-    let request = reqwest::Client::new()
++    let client = knot_runtime::reqwest_client_builder()
++        .context("configure HTTP client")?
++        .build()
++        .context("build HTTP client")?;
++    let request = client
+         .post(&url)
+         .basic_auth("admin", Some(secret));
+     let request = match body {
+diff --git a/knot2/crates/knot-server/src/doctor.rs b/knot2/crates/knot-server/src/doctor.rs
+index 0000000..0000000 100644
+--- a/knot2/crates/knot-server/src/doctor.rs
++++ b/knot2/crates/knot-server/src/doctor.rs
+@@ -1,3 +1,4 @@
++use anyhow::Context;
+ use std::time::Duration;
+ 
+ pub async fn run(config: &knot_config::Validated) -> anyhow::Result<()> {
+@@ -9,7 +10,10 @@
+     }
+ 
+     // Is Knot active in configured crawlers?
+-    let client = reqwest::Client::new();
++    let client = knot_runtime::reqwest_client_builder()
++        .context("configure HTTP client")?
++        .build()
++        .context("build HTTP client")?;
+     let hostname = config.knot_hostname().as_str();
+     for crawler in config.crawlers() {
+         let url = format!(
+diff --git a/knot2/crates/knot-xrpc/src/analytics.rs b/knot2/crates/knot-xrpc/src/analytics.rs
+index 0000000..0000000 100644
+--- a/knot2/crates/knot-xrpc/src/analytics.rs
++++ b/knot2/crates/knot-xrpc/src/analytics.rs
+@@ -171,7 +171,12 @@
+     dropped: Arc<AtomicU64>,
+     cancel: CancellationToken,
+ ) {
+-    let client = match reqwest::Client::builder().timeout(REQUEST_TIMEOUT).build() {
++    let client = match knot_runtime::reqwest_client_builder().and_then(|builder| {
++        builder
++            .timeout(REQUEST_TIMEOUT)
++            .build()
++            .map_err(|error| knot_runtime::NetworkError::Build(error.to_string()))
++    }) {
+         Ok(client) => client,
+         Err(error) => {
+             tracing::warn!(%error, "the posthog client wouldn't build, so analytics stays off");
