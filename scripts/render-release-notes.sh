@@ -21,6 +21,8 @@ dist_dir, release_tag, upstream_commit, gh_repo, out_file = sys.argv[1:6]
 expected_targets = [
     ("aarch64-unknown-linux-musl", "ARM64", "musl", "static"),
     ("x86_64-unknown-linux-musl", "x86-64", "musl", "static"),
+    ("riscv64gc-unknown-linux-musl", "RISC-V 64-bit", "musl", "static"),
+    ("powerpc64le-unknown-linux-musl", "PowerPC 64-bit LE", "musl", "static"),
     ("aarch64-unknown-linux-gnu", "ARM64", "glibc", "dynamic"),
     ("x86_64-unknown-linux-gnu", "x86-64", "glibc", "dynamic"),
     ("aarch64-linux-android", "ARM64 (arm64-v8a)", "Bionic", "dynamic"),

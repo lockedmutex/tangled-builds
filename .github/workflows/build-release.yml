@@ -37,7 +37,7 @@ env:
   CARGO_NDK_VERSION: "4.1.2"
   ANDROID_NDK_VERSION: "r27d"
   ANDROID_API: "26"
-  EXPECTED_TARGET_COUNT: "5"
+  EXPECTED_TARGET_COUNT: "7"
 
 jobs:
   discover:
@@ -84,6 +84,14 @@ jobs:
             toolchain_kind: musl
             android_abi: ""
           - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+            toolchain_kind: musl
+            android_abi: ""
+          - target: riscv64gc-unknown-linux-musl
+            runner: ubuntu-latest
+            toolchain_kind: musl
+            android_abi: ""
+          - target: powerpc64le-unknown-linux-musl
             runner: ubuntu-latest
             toolchain_kind: musl
             android_abi: ""
@@ -165,6 +173,12 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
           OUT_DIR: out
         run: bash scripts/build-target.sh
+
+      - name: Install qemu-user (cross-arch musl smoke tests)
+        if: matrix.target == 'riscv64gc-unknown-linux-musl' || matrix.target == 'powerpc64le-unknown-linux-musl'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user
 
       - name: Verify ELF metadata and run smoke tests
         env:

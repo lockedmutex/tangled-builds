@@ -28,7 +28,7 @@ die() {
 
 expected_elf_class() {
   case "$TARGET" in
-    aarch64-*|x86_64-*) printf 'ELF64\n' ;;
+    aarch64-*|x86_64-*|riscv64gc-*|powerpc64le-*) printf 'ELF64\n' ;;
     *) die "Unknown ELF class for target '${TARGET}'" ;;
   esac
 }
@@ -37,6 +37,8 @@ expected_elf_machine() {
   case "$TARGET" in
     aarch64-*) printf 'AArch64\n' ;;
     x86_64-*) printf 'Advanced Micro Devices X86-64\n' ;;
+    riscv64gc-*) printf 'RISC-V\n' ;;
+    powerpc64le-*) printf 'PowerPC64\n' ;;
     *) die "Unknown ELF machine for target '${TARGET}'" ;;
   esac
 }
@@ -45,6 +47,8 @@ expected_host_arch() {
   case "$TARGET" in
     aarch64-*) printf 'aarch64\n' ;;
     x86_64-*) printf 'x86_64\n' ;;
+    riscv64gc-*) printf 'riscv64\n' ;;
+    powerpc64le-*) printf 'ppc64le\n' ;;
     *) printf 'unknown\n' ;;
   esac
 }
@@ -89,6 +93,16 @@ check_elf_header() {
   if [[ "$got_machine" != "$want_machine" ]]; then
     die "ELF machine mismatch for ${TARGET}: expected '${want_machine}', got '${got_machine}'"
   fi
+
+  case "$TARGET" in
+    powerpc64le-*|riscv64gc-*)
+      local got_data
+      got_data="$(extract_elf_field 'Data')"
+      if [[ "$got_data" != *"little endian"* ]]; then
+        die "ELF endianness mismatch for ${TARGET}: expected little endian, got '${got_data}'"
+      fi
+      ;;
+  esac
 }
 
 validate_musl_linking() {
@@ -235,9 +249,32 @@ cleanup_smoke() {
   fi
 }
 
+find_qemu_user() {
+  local arch=""
+  local candidate=""
+  arch="$(expected_host_arch)"
+  for candidate in "qemu-${arch}" "qemu-${arch}-static"; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
 run_linux_smoke_tests() {
+  local qemu_bin="${1:-}"
   local work_dir http_port internal_port ssh_port cfg_path doctor_cfg
   local server_log doctor_log ready="false" i doctor_rc=0
+  local poll_iters=60 doctor_timeout=25
+  local -a cmd=("$BINARY")
+
+  if [[ -n "$qemu_bin" ]]; then
+    cmd=("$qemu_bin" "$BINARY")
+    poll_iters=120
+    doctor_timeout=45
+    log "Running smoke tests under ${qemu_bin}"
+  fi
 
   SMOKE_WORK_DIR="$(mktemp -d)"
   SMOKE_SERVER_PID=""
@@ -256,10 +293,10 @@ run_linux_smoke_tests() {
   write_smoke_config "$doctor_cfg" "$work_dir" "$http_port" "$internal_port" "$ssh_port" '["https://bsky.network"]'
 
   log "Smoke test 1: --help"
-  "$BINARY" --help >/dev/null
+  "${cmd[@]}" --help >/dev/null
 
   log "Smoke test 2: config-template"
-  "$BINARY" config-template >"${work_dir}/template.toml"
+  "${cmd[@]}" config-template >"${work_dir}/template.toml"
   if [[ ! -s "${work_dir}/template.toml" ]]; then
     die "config-template produced empty output"
   fi
@@ -268,14 +305,14 @@ run_linux_smoke_tests() {
   master_key="$(head -c 32 /dev/urandom | base64 -w 0)"
 
   log "Smoke test 3: validate --config-only and full validate"
-  "$BINARY" --config "$cfg_path" validate --config-only
-  SMOKE_MASTER_KEY="$master_key" "$BINARY" --config "$cfg_path" validate
+  "${cmd[@]}" --config "$cfg_path" validate --config-only
+  SMOKE_MASTER_KEY="$master_key" "${cmd[@]}" --config "$cfg_path" validate
 
   log "Smoke test 4: full server boot and /xrpc/_health"
-  SMOKE_MASTER_KEY="$master_key" "$BINARY" --config "$cfg_path" >"$server_log" 2>&1 &
+  SMOKE_MASTER_KEY="$master_key" "${cmd[@]}" --config "$cfg_path" >"$server_log" 2>&1 &
   SMOKE_SERVER_PID=$!
 
-  for i in $(seq 1 60); do
+  for i in $(seq 1 "$poll_iters"); do
     if ! kill -0 "$SMOKE_SERVER_PID" 2>/dev/null; then
       log "knot-server exited prematurely during smoke test:"
       cat "$server_log" >&2
@@ -300,7 +337,7 @@ run_linux_smoke_tests() {
   log "Server boot smoke test passed"
 
   log "Smoke test 5: DNS + TLS initialization probe via doctor"
-  SMOKE_MASTER_KEY="$master_key" timeout 25 "$BINARY" --config "$doctor_cfg" doctor >"$doctor_log" 2>&1 || doctor_rc=$?
+  SMOKE_MASTER_KEY="$master_key" timeout "$doctor_timeout" "${cmd[@]}" --config "$doctor_cfg" doctor >"$doctor_log" 2>&1 || doctor_rc=$?
   cat "$doctor_log" >&2
 
   if grep -q 'panicked at' "$doctor_log"; then
@@ -313,7 +350,11 @@ run_linux_smoke_tests() {
     TLS_DNS_STATUS="passed (DNS + TLS handshake + HTTP response)"
   fi
 
-  RUNTIME_STATUS="smoke-tested"
+  if [[ -n "$qemu_bin" ]]; then
+    RUNTIME_STATUS="smoke-tested (qemu-user)"
+  else
+    RUNTIME_STATUS="smoke-tested"
+  fi
   cleanup_smoke
 }
 
@@ -385,8 +426,14 @@ main() {
 
   archive_name="${archive_stem}.tar.gz"
 
-  if [[ "$TOOLCHAIN_KIND" != "android" && "$(uname -m)" == "$(expected_host_arch)" ]]; then
-    run_linux_smoke_tests
+  if [[ "$TOOLCHAIN_KIND" != "android" ]]; then
+    if [[ "$(uname -m)" == "$(expected_host_arch)" ]]; then
+      run_linux_smoke_tests
+    elif [[ "$TOOLCHAIN_KIND" == "musl" ]] && qemu_bin="$(find_qemu_user)"; then
+      run_linux_smoke_tests "$qemu_bin"
+    else
+      log "Skipping runtime smoke test (target ${TARGET} cannot run natively on $(uname -m) and no qemu-user binary found)"
+    fi
   else
     log "Skipping runtime smoke test (target ${TARGET} cannot run natively on $(uname -m))"
   fi

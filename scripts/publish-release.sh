@@ -7,7 +7,7 @@ set -euo pipefail
 DIST_DIR="${DIST_DIR:-dist}"
 RELEASE_TAG="${RELEASE_TAG:?RELEASE_TAG is required}"
 UPSTREAM_COMMIT="${UPSTREAM_COMMIT:?UPSTREAM_COMMIT is required}"
-EXPECTED_COUNT="${EXPECTED_COUNT:-5}"
+EXPECTED_COUNT="${EXPECTED_COUNT:-7}"
 TAG_REGEX='^knot-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
