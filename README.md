@@ -166,7 +166,7 @@ README.md
 ## Build Reproducibility Notes
 
 - Builds respect upstream's `rust-toolchain.toml` channel and pass `--locked` to Cargo (never modifying `Cargo.lock`).
-- Zig (`0.17.1`), `cargo-zigbuild` (`0.25.1`), `cargo-ndk` (`4.1.2`), Android NDK (`r27d` / `27.3.13750724`), and all third-party GitHub Actions are pinned to exact versions / full commit SHAs.
+- Zig (`0.17.1`), `cargo-zigbuild` (`0.25.1`), `cargo-ndk` (`4.1.2`), and Android NDK (`r27d` / `27.3.13750724`) are pinned to exact versions; GitHub Actions are pinned to major version tags (e.g. `@v7`).
 - Exact compiler, tool, and host versions are captured in `BUILD_INFO.txt` and `metadata.json`.
 - Bit-for-bit reproducible builds are **not** claimed or verified.
 

@@ -54,7 +54,7 @@ jobs:
       is_prerelease: ${{ steps.discover.outputs.is_prerelease }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -105,7 +105,7 @@ jobs:
             android_abi: armeabi-v7a
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -120,13 +120,13 @@ jobs:
         run: bash scripts/prepare-upstream.sh
 
       - name: Install upstream Rust toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: ${{ steps.upstream.outputs.rust_toolchain }}
           targets: ${{ matrix.target }}
 
       - name: Cache Cargo registry and build artifacts
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        uses: Swatinem/rust-cache@v2
         with:
           workspaces: upstream
           shared-key: "${{ matrix.target }}-${{ steps.upstream.outputs.rust_toolchain }}-${{ env.ZIG_VERSION }}-${{ env.ANDROID_NDK_VERSION }}"
@@ -135,28 +135,28 @@ jobs:
 
       - name: Set up Zig (musl targets)
         if: matrix.toolchain_kind == 'musl'
-        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        uses: mlugg/setup-zig@v2
         with:
           version: ${{ env.ZIG_VERSION }}
           cache-key: ${{ matrix.target }}
 
       - name: Install cargo-zigbuild (musl targets)
         if: matrix.toolchain_kind == 'musl'
-        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        uses: taiki-e/install-action@v2
         with:
           tool: cargo-zigbuild@${{ env.CARGO_ZIGBUILD_VERSION }}
 
       - name: Set up Android NDK (Android targets)
         id: setup-ndk
         if: matrix.toolchain_kind == 'android'
-        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
+        uses: nttld/setup-ndk@v1
         with:
           ndk-version: ${{ env.ANDROID_NDK_VERSION }}
           add-to-path: "true"
 
       - name: Install cargo-ndk (Android targets)
         if: matrix.toolchain_kind == 'android'
-        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk@${{ env.CARGO_NDK_VERSION }}
 
@@ -194,7 +194,7 @@ jobs:
         run: bash scripts/package-release.sh
 
       - name: Upload built target artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: knot-server-${{ matrix.target }}
           path: dist/
@@ -214,12 +214,12 @@ jobs:
       attestations: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Download compiled target artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8
         with:
           pattern: knot-server-*
           path: dist
@@ -235,7 +235,7 @@ jobs:
         run: bash scripts/publish-release.sh prepare
 
       - name: Attest build provenance
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        uses: actions/attest@v4
         with:
           subject-path: |
             dist/*.tar.gz
