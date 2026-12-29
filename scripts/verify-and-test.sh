@@ -28,7 +28,7 @@ die() {
 
 expected_elf_class() {
   case "$TARGET" in
-    aarch64-*|x86_64-*|riscv64gc-*|powerpc64le-*) printf 'ELF64\n' ;;
+    aarch64-*|x86_64-*|riscv64gc-*) printf 'ELF64\n' ;;
     *) die "Unknown ELF class for target '${TARGET}'" ;;
   esac
 }
@@ -38,7 +38,6 @@ expected_elf_machine() {
     aarch64-*) printf 'AArch64\n' ;;
     x86_64-*) printf 'Advanced Micro Devices X86-64\n' ;;
     riscv64gc-*) printf 'RISC-V\n' ;;
-    powerpc64le-*) printf 'PowerPC64\n' ;;
     *) die "Unknown ELF machine for target '${TARGET}'" ;;
   esac
 }
@@ -48,7 +47,6 @@ expected_host_arch() {
     aarch64-*) printf 'aarch64\n' ;;
     x86_64-*) printf 'x86_64\n' ;;
     riscv64gc-*) printf 'riscv64\n' ;;
-    powerpc64le-*) printf 'ppc64le\n' ;;
     *) printf 'unknown\n' ;;
   esac
 }
@@ -95,7 +93,7 @@ check_elf_header() {
   fi
 
   case "$TARGET" in
-    powerpc64le-*|riscv64gc-*)
+    riscv64gc-*)
       local got_data
       got_data="$(extract_elf_field 'Data')"
       if [[ "$got_data" != *"little endian"* ]]; then

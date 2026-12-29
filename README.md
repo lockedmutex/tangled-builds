@@ -13,7 +13,6 @@ Upstream repository: <https://tangled.org/tangled.org/core> (tags: <https://tang
 | `aarch64-unknown-linux-musl` | ARM64 | musl | Static | Rust + Zig + `cargo-zigbuild` | `knot-server-vX.Y.Z-aarch64-unknown-linux-musl.tar.gz` |
 | `x86_64-unknown-linux-musl` | x86-64 | musl | Static | Rust + Zig + `cargo-zigbuild` | `knot-server-vX.Y.Z-x86_64-unknown-linux-musl.tar.gz` |
 | `riscv64gc-unknown-linux-musl` | RISC-V 64-bit | musl | Static | Rust + Zig + `cargo-zigbuild` | `knot-server-vX.Y.Z-riscv64gc-unknown-linux-musl.tar.gz` |
-| `powerpc64le-unknown-linux-musl` | PowerPC 64-bit LE | musl | Static | Rust + Zig + `cargo-zigbuild` | `knot-server-vX.Y.Z-powerpc64le-unknown-linux-musl.tar.gz` |
 | `aarch64-unknown-linux-gnu` | ARM64 | glibc | Dynamic | Rust (native `ubuntu-26.04-arm`) | `knot-server-vX.Y.Z-aarch64-unknown-linux-gnu-glibc<M.N>.tar.gz` |
 | `x86_64-unknown-linux-gnu` | x86-64 | glibc | Dynamic | Rust (native `ubuntu-latest`) | `knot-server-vX.Y.Z-x86_64-unknown-linux-gnu-glibc<M.N>.tar.gz` |
 | `aarch64-linux-android` | ARM64 (`arm64-v8a`) | Bionic | Dynamic | Android NDK + `cargo-ndk` (API 26) | `knot-server-vX.Y.Z-aarch64-linux-android.tar.gz` |
@@ -176,7 +175,8 @@ README.md
 
 - Linux `glibc` builds target the modern glibc provided by GitHub's latest Ubuntu runners (`ubuntu-latest` / `ubuntu-26.04-arm`).
 - 32-bit ARM (`armv7-linux-androideabi`) is not built because upstream `knot-xrpc` overflows 32-bit `usize` (`8 * 1024 * 1024 * 1024`), and this repository avoids patching upstream pack-limit logic for 32-bit targets.
-- `riscv64gc-unknown-linux-musl` and `powerpc64le-unknown-linux-musl` are cross-compiled via `cargo-zigbuild` and smoke-tested under `qemu-user` emulation on `x86_64` runners (not verified on native hardware).
+- `riscv64gc-unknown-linux-musl` is cross-compiled via `cargo-zigbuild` and smoke-tested under `qemu-user` emulation on `x86_64` runners (not verified on native hardware).
+- `powerpc64le-unknown-linux-musl` is currently omitted because upstream `Cargo.lock` pins `rustix v1.1.4`, which fails to compile for `powerpc64le-unknown-linux-musl` (`E0659` ambiguous `STATX_*` constants; fixed in `rustix >= 1.1.5`).
 - Android runtime verification (TLS handshake, DNS TXT lookup, HTTP/SSH serving, and jemalloc background threads on Android 11+) is not run on GitHub-hosted `x86_64` runners.
 - `tokio-tungstenite` uses `rustls-native-certs`, so WebSocket TLS connections on Android still rely on `SSL_CERT_FILE` / `SSL_CERT_DIR`.
 - For build, packaging, or Android compatibility issues with these unofficial binaries, open an issue in this repository and attach `BUILD_INFO.txt` and `metadata.json` from the archive. Report upstream `knot-server` bugs to <https://tangled.org/tangled.org/core>.
