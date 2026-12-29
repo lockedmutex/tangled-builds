@@ -15,13 +15,12 @@ Upstream repository: <https://tangled.org/tangled.org/core> (tags: <https://tang
 | `aarch64-unknown-linux-gnu` | ARM64 | glibc | Dynamic | Rust (native `ubuntu-26.04-arm`) | `knot-server-vX.Y.Z-aarch64-unknown-linux-gnu-glibc<M.N>.tar.gz` |
 | `x86_64-unknown-linux-gnu` | x86-64 | glibc | Dynamic | Rust (native `ubuntu-latest`) | `knot-server-vX.Y.Z-x86_64-unknown-linux-gnu-glibc<M.N>.tar.gz` |
 | `aarch64-linux-android` | ARM64 (`arm64-v8a`) | Bionic | Dynamic | Android NDK + `cargo-ndk` (API 26) | `knot-server-vX.Y.Z-aarch64-linux-android.tar.gz` |
-| `armv7-linux-androideabi` | ARMv7 (`armeabi-v7a`) | Bionic | Dynamic | Android NDK + `cargo-ndk` (API 26) | `knot-server-vX.Y.Z-armv7-linux-androideabi.tar.gz` |
 
 ### musl vs glibc vs Bionic
 
 - **musl (static)**: Self-contained Linux binaries with no `PT_INTERP` dynamic loader and no `DT_NEEDED` shared library dependencies. Portable across Linux distributions (including minimal containers) and usable on Android via PRoot.
 - **glibc (dynamic)**: Built natively on GitHub's latest Ubuntu runners (`ubuntu-latest` / `ubuntu-26.04-arm`). The exact maximum required `GLIBC_*` symbol version discovered via `readelf -VW` is appended to each archive filename (for example, `glibc2.43` or lower if the binary only references older symbols).
-- **Bionic (dynamic)**: Standalone Android executables linked only against Android's Bionic system linker (`/system/bin/linker64` or `/system/bin/linker`) and system libraries, built for Termux without root, Docker, a PRoot distro, or a glibc layer.
+- **Bionic (dynamic)**: Standalone Android executables linked only against Android's Bionic system linker (`/system/bin/linker64`) and system libraries, built for Termux without root, Docker, a PRoot distro, or a glibc layer.
 
 ## Downloading and Verifying Releases
 
@@ -83,13 +82,9 @@ Native Bionic builds target **Android API 26 (Android 8.0+)**, which covers Andr
 pkg install ca-certificates
 export SSL_CERT_FILE="$PREFIX/etc/tls/cert.pem"
 
-# 64-bit ARM devices (arm64-v8a):
 tar -xzf knot-server-vX.Y.Z-aarch64-linux-android.tar.gz
 chmod +x knot-server-vX.Y.Z-aarch64-linux-android/knot-server
 ./knot-server-vX.Y.Z-aarch64-linux-android/knot-server --config /path/to/config.toml
-
-# 32-bit ARM devices (armeabi-v7a):
-# Use knot-server-vX.Y.Z-armv7-linux-androideabi.tar.gz instead.
 ```
 
 > **Validation notice**: Android Bionic binaries cannot be executed natively on `x86_64` GitHub-hosted runners. CI verifies compilation and static ELF/Bionic linkage only; runtime status is marked `unverified` in release notes until verified on an Android device or emulator.
@@ -178,7 +173,7 @@ README.md
 ## Known Limitations & Reporting Issues
 
 - Linux `glibc` builds target the modern glibc provided by GitHub's latest Ubuntu runners (`ubuntu-latest` / `ubuntu-26.04-arm`).
-- Native Android Bionic support for `armv7-linux-androideabi` (32-bit ARM, including `tikv-jemalloc-sys` and `aws-lc-sys`) requires verification in GitHub Actions and on real devices.
+- 32-bit ARM (`armv7-linux-androideabi`) is not built because upstream `knot-xrpc` overflows 32-bit `usize` (`8 * 1024 * 1024 * 1024`), and this repository avoids patching upstream pack-limit logic for 32-bit targets.
 - Android runtime verification (TLS handshake, DNS TXT lookup, HTTP/SSH serving, and jemalloc background threads on Android 11+) is not run on GitHub-hosted `x86_64` runners.
 - `tokio-tungstenite` uses `rustls-native-certs`, so WebSocket TLS connections on Android still rely on `SSL_CERT_FILE` / `SSL_CERT_DIR`.
 - For build, packaging, or Android compatibility issues with these unofficial binaries, open an issue in this repository and attach `BUILD_INFO.txt` and `metadata.json` from the archive. Report upstream `knot-server` bugs to <https://tangled.org/tangled.org/core>.

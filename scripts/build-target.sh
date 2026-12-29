@@ -60,6 +60,20 @@ build_android() {
   if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
     die "ANDROID_NDK_HOME must be set for android builds"
   fi
+
+  # tikv-jemalloc-sys emits cargo:rustc-link-lib=gcc on all Android targets,
+  # while Android NDK r23+ removed libgcc in favor of LLVM's libunwind.
+  # Redirect -lgcc via a scoped linker script without mutating the NDK or Cargo.lock.
+  local shim_dir rustflags_var existing_flags
+  shim_dir="$(cd "$OUT_DIR" && pwd)/android-libgcc-shim"
+  mkdir -p "$shim_dir"
+  printf 'INPUT(-lunwind)\n' >"${shim_dir}/libgcc.a"
+
+  rustflags_var="CARGO_TARGET_$(printf '%s' "$TARGET" | tr '[:lower:]-' '[:upper:]_')_RUSTFLAGS"
+  existing_flags="${!rustflags_var:-}"
+  export "$rustflags_var"="${existing_flags:+${existing_flags} }-L native=${shim_dir}"
+  export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+
   log "Building ${TARGET} (ABI=${ANDROID_ABI}, API=${ANDROID_API}) with cargo-ndk"
   (
     cd "$UPSTREAM_DIR"

@@ -133,7 +133,7 @@ apply_target_patches() {
   local tls_patch dns_patch name
 
   case "$TARGET" in
-    aarch64-linux-android|armv7-linux-androideabi)
+    aarch64-linux-android)
       tls_patch="$(select_android_patch "tls")"
       if [[ -z "$tls_patch" ]]; then
         die "No Android TLS patch found in '${PATCHES_DIR}'"

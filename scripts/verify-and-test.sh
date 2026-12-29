@@ -29,7 +29,6 @@ die() {
 expected_elf_class() {
   case "$TARGET" in
     aarch64-*|x86_64-*) printf 'ELF64\n' ;;
-    armv7-*) printf 'ELF32\n' ;;
     *) die "Unknown ELF class for target '${TARGET}'" ;;
   esac
 }
@@ -38,7 +37,6 @@ expected_elf_machine() {
   case "$TARGET" in
     aarch64-*) printf 'AArch64\n' ;;
     x86_64-*) printf 'Advanced Micro Devices X86-64\n' ;;
-    armv7-*) printf 'ARM\n' ;;
     *) die "Unknown ELF machine for target '${TARGET}'" ;;
   esac
 }
@@ -47,7 +45,6 @@ expected_host_arch() {
   case "$TARGET" in
     aarch64-*) printf 'aarch64\n' ;;
     x86_64-*) printf 'x86_64\n' ;;
-    armv7-*) printf 'armv7l\n' ;;
     *) printf 'unknown\n' ;;
   esac
 }
@@ -139,7 +136,6 @@ validate_android_linking() {
 
   case "$TARGET" in
     aarch64-linux-android) want_interp="/system/bin/linker64" ;;
-    armv7-linux-androideabi) want_interp="/system/bin/linker" ;;
     *) die "Unsupported Android target '${TARGET}'" ;;
   esac
 

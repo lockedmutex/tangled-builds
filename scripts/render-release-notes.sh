@@ -24,7 +24,6 @@ expected_targets = [
     ("aarch64-unknown-linux-gnu", "ARM64", "glibc", "dynamic"),
     ("x86_64-unknown-linux-gnu", "x86-64", "glibc", "dynamic"),
     ("aarch64-linux-android", "ARM64 (arm64-v8a)", "Bionic", "dynamic"),
-    ("armv7-linux-androideabi", "ARMv7 (armeabi-v7a)", "Bionic", "dynamic"),
 ]
 
 found = {}
